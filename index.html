@@ -1,0 +1,390 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toast’s Plaza - ALPHA</title>
+    <style>
+        :root {
+            --bg-deep: #1e1f22; --bg-sidebar: #2b2d31; --bg-chat: #313338;
+            --text-main: #dbdee1; --accent: #5865f2; --danger: #f23f42; --success: #23a559;
+        }
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'gg sans', sans-serif; background: var(--bg-deep); color: var(--text-main); overflow: hidden; }
+        
+        /* AUTH */
+        #auth-overlay { position: fixed; inset: 0; background: var(--bg-deep); display: flex; justify-content: center; align-items: center; z-index: 2000; }
+        .auth-card { background: var(--bg-sidebar); padding: 40px; border-radius: 8px; width: 400px; text-align: center; }
+        #id-box { background: #1e1f22; padding: 15px; border-radius: 4px; word-break: break-all; margin: 15px 0; border: 1px dashed var(--accent); color: #00aff4; font-family: monospace; }
+
+
+        /* LAYOUT */
+        #app-main { display: none; height: 100vh; width: 100vw; flex-direction: row; }
+        .server-bar { width: 72px; background: var(--bg-deep); display: flex; flex-direction: column; align-items: center; padding-top: 12px; flex-shrink: 0; overflow-y: auto; }
+        .server-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--bg-chat); margin-bottom: 8px; cursor: pointer; background-size: cover; background-position: center; transition: 0.2s; display: flex; align-items: center; justify-content: center; font-size: 18px; position: relative; }
+        .server-icon:hover { border-radius: 15px; background-color: var(--accent); color: white; }
+
+
+        .sub-sidebar { width: 240px; background: var(--bg-sidebar); display: flex; flex-direction: column; flex-shrink: 0; border-right: 1px solid rgba(0,0,0,0.2); }
+        .sidebar-header { height: 48px; padding: 0 16px; display: flex; align-items: center; font-weight: bold; border-bottom: 1px solid rgba(0,0,0,0.2); justify-content: space-between; font-size: 14px; }
+        
+        .main-content { flex-grow: 1; display: flex; flex-direction: column; background: var(--bg-chat); position: relative; }
+        #message-list { flex-grow: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+
+
+        /* LIST ITEMS */
+        .list-item { padding: 8px 10px; margin: 2px 8px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; color: #949ba4; gap: 12px; }
+        .list-item:hover, .list-item.active { background: rgba(78,80,88,0.3); color: #dbdee1; }
+        .pfp-small { width: 32px; height: 32px; border-radius: 50%; background: #1e1f22; object-fit: cover; flex-shrink: 0; }
+
+
+        /* CHAT MSG */
+        .msg { display: flex; gap: 12px; padding: 5px 15px; position: relative; }
+        .msg:hover { background: rgba(0,0,0,0.05); }
+        .msg-content { flex-grow: 1; }
+        .del-msg { position: absolute; right: 20px; top: 5px; color: var(--danger); cursor: pointer; display: none; font-size: 10px; }
+        .msg:hover .del-msg { display: block; }
+        .file-link { color: #00aff4; text-decoration: underline; cursor: pointer; display: block; margin-top: 5px; font-weight: bold; }
+
+
+        /* UTILS */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 3000; justify-content: center; align-items: center; }
+        .modal-content { background: var(--bg-chat); padding: 20px; border-radius: 8px; width: 400px; }
+        input[type="text"] { background: #1e1f22; border: none; color: white; padding: 10px; border-radius: 4px; width: 100%; box-sizing: border-box; }
+        button { background: var(--accent); color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .notif-dot { width: 8px; height: 8px; background: var(--danger); border-radius: 50%; display: inline-block; margin-left: 5px; }
+    </style>
+</head>
+<body>
+
+
+<div id="auth-overlay">
+    <div class="auth-card" id="auth-box">
+        <h2>Toast’s Plaza</h2>
+        <div id="login-f">
+            <input type="text" id="l-u" placeholder="Username"><br><br>
+            <input type="password" id="l-i" style="background:#1e1f22; color:white; border:none; padding:10px; width:100%" placeholder="40-Char ID"><br><br>
+            <button onclick="login()" style="width:100%">Login</button>
+        </div>
+        <div id="signup-f" style="display:none">
+            <input type="text" id="s-u" placeholder="New Username"><br><br>
+            <button onclick="signup()" style="width:100%">Sign Up</button>
+        </div>
+        <p onclick="toggleAuth()" style="cursor:pointer; color:var(--accent); font-size:12px; margin-top:15px">Toggle Login/Signup</p>
+    </div>
+    <div class="auth-card" id="id-screen" style="display:none">
+        <h3>Save your ID</h3>
+        <div id="id-box"></div>
+        <button onclick="location.reload()" style="background:var(--success)">Done</button>
+    </div>
+</div>
+
+
+<div id="app-main">
+    <div class="server-bar">
+        <div class="server-icon" onclick="openDMHub()">DM</div>
+        <div style="height:2px; width:32px; background:#35363c; margin:8px 0"></div>
+        <div id="srv-icons"></div>
+        <div class="server-icon" onclick="openModal('srv-modal')" style="color:var(--success)">+</div>
+    </div>
+
+
+    <div class="sub-sidebar">
+        <div class="sidebar-header"><span id="side-title">Friends</span></div>
+        <div id="side-list" style="flex-grow:1; overflow-y:auto"></div>
+        <div style="padding:10px; background:#232428; display:flex; align-items:center; border-top:1px solid rgba(0,0,0,0.2)">
+            <img id="my-pfp" class="pfp-small">
+            <div id="my-name" style="font-size:12px; font-weight:bold; cursor:pointer" onclick="openModal('prof-modal')">User</div>
+        </div>
+    </div>
+
+
+    <div class="main-content">
+        <div id="dm-hub" style="display:flex; flex-direction:column; height:100%">
+            <div style="padding:20px; border-bottom:1px solid rgba(0,0,0,0.1); background: rgba(0,0,0,0.05)">
+                <button onclick="setDMTab('list')">Friends</button>
+                <button onclick="setDMTab('pending')">Pending <span id="pend-count"></span></button>
+                <button onclick="setDMTab('add')">Add</button>
+            </div>
+            <div id="dm-content" style="padding:20px; overflow-y:auto; flex-grow:1"></div>
+        </div>
+        
+        <div id="chat-window" style="display:none; flex-direction:column; height:100%">
+            <div class="sidebar-header">
+                <div><span id="chat-header">#Channel</span> <small id="srv-id-tag" style="color:#80848e; margin-left:10px"></small></div>
+            </div>
+            <div id="message-list"></div>
+            <div style="padding:20px; background:var(--bg-sidebar); display:flex; gap:10px">
+                <input type="file" id="chat-file" style="display:none" onchange="handleChatFile(this)">
+                <button onclick="document.getElementById('chat-file').click()">📎</button>
+                <input type="text" id="msg-input" placeholder="Message..." style="margin:0">
+                <button onclick="sendMsg()">Send</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- Modals -->
+<div id="srv-modal" class="modal"><div class="modal-content">
+    <div style="display:flex; gap:10px; margin-bottom:15px"><button onclick="tabSrv('c')">Create</button><button onclick="tabSrv('j')">Join</button></div>
+    <div id="srv-c">
+        <input id="sn" placeholder="Server Name"><br><br>
+        <input type="file" id="si"><br><br>
+        <button onclick="createSrv()" style="width:100%">Create</button>
+    </div>
+    <div id="srv-j" style="display:none">
+        <input id="sj" placeholder="Paste Server ID"><br><br>
+        <button onclick="joinSrv()" style="width:100%">Join</button>
+    </div>
+</div></div>
+
+
+<div id="prof-modal" class="modal"><div class="modal-content">
+    <h3>Profile</h3>
+    <input id="p-display" placeholder="Display Name"><br><br>
+    <input type="file" onchange="previewPFP(this)"><br><br>
+    <img id="p-pre" style="width:64px; height:64px; border-radius:50%; display:block; margin:auto">
+    <button onclick="saveProf()" style="width:100%; margin-top:10px">Save</button>
+</div></div>
+
+
+<script>
+let users = [], servers = [], msgs = {}, curUser = null;
+let curView = 'DM', activeTab = 'list', curChatId = null, tempPfp = "";
+
+
+const loadDB = () => {
+    users = JSON.parse(localStorage.getItem('k_users')) || [];
+    servers = JSON.parse(localStorage.getItem('k_srvs')) || [];
+    msgs = JSON.parse(localStorage.getItem('k_msgs')) || {};
+    if(curUser) curUser = users.find(u => u.user === curUser.user);
+};
+
+
+const saveDB = () => {
+    localStorage.setItem('k_users', JSON.stringify(users));
+    localStorage.setItem('k_srvs', JSON.stringify(servers));
+    localStorage.setItem('k_msgs', JSON.stringify(msgs));
+};
+
+
+// INSTANT SYNC across tabs
+window.addEventListener('storage', () => {
+    loadDB();
+    refreshUI();
+});
+
+
+function toggleAuth() {
+    let s = document.getElementById('signup-f').style.display === 'none';
+    document.getElementById('signup-f').style.display = s ? 'block' : 'none';
+    document.getElementById('login-f').style.display = s ? 'none' : 'block';
+}
+
+
+function signup() {
+    loadDB();
+    let u = document.getElementById('s-u').value.trim();
+    if(!u || users.find(x=>x.user === u)) return alert("User exists or invalid");
+    let id = Array.from({length:40}, ()=> "0123456789abcdef".charAt(Math.floor(Math.random()*16))).join('');
+    users.push({user:u, id:id, prof:{name:u, pfp:''}, friends:[], pending:[]});
+    saveDB();
+    document.getElementById('auth-box').style.display='none';
+    document.getElementById('id-screen').style.display='block';
+    document.getElementById('id-box').innerText = id;
+}
+
+
+function login() {
+    loadDB();
+    let u = document.getElementById('l-u').value;
+    let i = document.getElementById('l-i').value;
+    curUser = users.find(x=>x.user === u && x.id === i);
+    if(!curUser) return alert("Wrong ID");
+    document.getElementById('auth-overlay').style.display='none';
+    document.getElementById('app-main').style.display='flex';
+    refreshUI();
+}
+
+
+function refreshUI() {
+    if(!curUser) return;
+    document.getElementById('my-name').innerText = curUser.prof.name;
+    document.getElementById('my-pfp').src = curUser.prof.pfp || '';
+    
+    // Server icons
+    let sList = document.getElementById('srv-icons');
+    sIcons = servers.filter(s => s.members.includes(curUser.user));
+    sList.innerHTML = '';
+    sIcons.forEach(s => {
+        let div = document.createElement('div');
+        div.className = 'server-icon';
+        if(s.img) div.style.backgroundImage = `url(${s.img})`; else div.innerText = s.name[0];
+        div.onclick = () => openSrv(s.id);
+        sList.appendChild(div);
+    });
+
+
+    // Notify bubble
+    document.getElementById('pend-count').innerHTML = curUser.pending.length > 0 ? `<span class="notif-dot"></span>` : '';
+
+
+    if(curView === 'DM') renderDMList();
+    if(curChatId) renderMsgs();
+}
+
+
+function renderDMList() {
+    let list = document.getElementById('side-list');
+    list.innerHTML = '';
+    curUser.friends.forEach(f => {
+        let u = users.find(x=>x.user === f);
+        if(!u) return;
+        let d = document.createElement('div'); d.className='list-item';
+        d.innerHTML = `<img src="${u.prof.pfp}" class="pfp-small"> ${u.prof.name}`;
+        d.onclick = () => { curView = 'CHAT'; loadChat('dm_'+[curUser.user, f].sort().join('-'), '@'+u.prof.name); };
+        list.appendChild(d);
+    });
+    setDMTab(activeTab);
+}
+
+
+function openDMHub() {
+    curView = 'DM'; curChatId = null;
+    document.getElementById('dm-hub').style.display='flex';
+    document.getElementById('chat-window').style.display='none';
+    document.getElementById('side-title').innerText = "Friends";
+    refreshUI();
+}
+
+
+function setDMTab(tab) {
+    activeTab = tab;
+    let c = document.getElementById('dm-content');
+    if(tab==='list') {
+        c.innerHTML = '<h3>Friends List</h3>';
+        curUser.friends.forEach(f => {
+            let u = users.find(x=>x.user === f);
+            c.innerHTML += `<div class="list-item" style="background:rgba(255,255,255,0.05)"><img src="${u.prof.pfp}" class="pfp-small"> ${u.prof.name}</div>`;
+        });
+    } else if (tab==='pending') {
+        c.innerHTML = '<h3>Requests</h3>';
+        curUser.pending.forEach(p => c.innerHTML += `<div class="list-item">${p} <button onclick="accept('${p}')">Accept</button></div>`);
+    } else if (tab==='add') {
+        c.innerHTML = `<h3>Add Friend</h3><input id="fn" placeholder="Username..."><br><br><button onclick="sendReq()">Send</button>`;
+    }
+}
+
+
+function sendReq() {
+    loadDB(); 
+    let t = users.find(u=>u.user === document.getElementById('fn').value.trim());
+    if(t && t.user !== curUser.user) {
+        if(!t.pending.includes(curUser.user)) t.pending.push(curUser.user);
+        saveDB(); alert("Sent!"); refreshUI();
+    } else alert("Not found");
+}
+
+
+function accept(name) {
+    loadDB();
+    curUser.friends.push(name);
+    curUser.pending = curUser.pending.filter(x=>x!==name);
+    let o = users.find(u=>u.user === name);
+    o.friends.push(curUser.user);
+    saveDB(); refreshUI();
+}
+
+
+function openSrv(id) {
+    curView = 'SRV';
+    let s = servers.find(x=>x.id == id);
+    document.getElementById('dm-hub').style.display='none';
+    document.getElementById('chat-window').style.display='flex';
+    document.getElementById('side-title').innerText = s.name;
+    document.getElementById('srv-id-tag').innerText = "ID: " + s.id;
+    let list = document.getElementById('side-list');
+    list.innerHTML = '';
+    s.channels.forEach(ch => {
+        let d = document.createElement('div'); d.className='list-item'; d.innerText='# '+ch.name;
+        d.onclick = () => loadChat(s.id + ch.name, '# '+ch.name);
+        list.appendChild(d);
+    });
+}
+
+
+function loadChat(id, title) {
+    curChatId = id; curView = 'CHAT';
+    document.getElementById('chat-header').innerText = title;
+    document.getElementById('chat-window').style.display='flex';
+    document.getElementById('dm-hub').style.display='none';
+    renderMsgs();
+}
+
+
+function renderMsgs() {
+    let ml = document.getElementById('message-list'); ml.innerHTML = '';
+    (msgs[curChatId] || []).forEach((m, i) => {
+        let sender = users.find(x=>x.user === m.senderHandle);
+        let div = document.createElement('div'); div.className='msg';
+        div.innerHTML = `<img src="${sender?sender.prof.pfp:''}" class="pfp-small">
+            <div class="msg-content"><strong>${m.user}</strong><br>
+            ${m.type==='text'?m.content : m.type==='image'?`<img src="${m.content}" style="max-width:300px;border-radius:8px">` : `<span class="file-link" onclick="downloadFile('${m.content}','${m.fileName}')">File: ${m.fileName}</span>`}</div>
+            <span class="del-msg" onclick="del(${i})">Delete</span>`;
+        ml.appendChild(div);
+    });
+    ml.scrollTop = ml.scrollHeight;
+}
+
+
+function sendMsg() {
+    let i = document.getElementById('msg-input'); if(!i.value) return;
+    if(!msgs[curChatId]) msgs[curChatId] = [];
+    msgs[curChatId].push({ type:'text', content:i.value, user:curUser.prof.name, senderHandle:curUser.user });
+    saveDB(); renderMsgs(); i.value = '';
+}
+
+
+function handleChatFile(input) {
+    let f = input.files[0]; let r = new FileReader();
+    r.onload = (e) => {
+        if(!msgs[curChatId]) msgs[curChatId] = [];
+        msgs[curChatId].push({ type: f.type.startsWith('image/')?'image':'file', content: e.target.result, fileName:f.name, user:curUser.prof.name, senderHandle:curUser.user });
+        saveDB(); renderMsgs();
+    };
+    r.readAsDataURL(f);
+}
+
+
+function del(idx) { msgs[curChatId].splice(idx,1); saveDB(); renderMsgs(); }
+function downloadFile(d, n) { if(confirm(`Download ${n}?`)){ let a=document.createElement('a'); a.href=d; a.download=n; a.click(); } }
+
+
+function previewPFP(input) { let r = new FileReader(); r.onload=(e)=>{tempPfp=e.target.result; document.getElementById('p-pre').src=tempPfp;}; r.readAsDataURL(input.files[0]); }
+function saveProf() { curUser.prof.name=document.getElementById('p-display').value || curUser.user; if(tempPfp) curUser.prof.pfp=tempPfp; saveDB(); refreshUI(); closeModals(); }
+
+
+function createSrv() {
+    let name = document.getElementById('sn').value;
+    let finalize = (img) => {
+        let id = Math.floor(1000000 + Math.random() * 9000000);
+        servers.push({id, name, img, members:[curUser.user], channels:[{name:'general'}]});
+        saveDB(); refreshUI(); closeModals();
+    };
+    let file = document.getElementById('si').files[0];
+    if(file){ let r=new FileReader(); r.onload=(e)=>finalize(e.target.result); r.readAsDataURL(file); } else finalize('');
+}
+
+
+function joinSrv() { loadDB(); let id = document.getElementById('sj').value; let s = servers.find(x=>x.id == id); if(s && !s.members.includes(curUser.user)){ s.members.push(curUser.user); saveDB(); refreshUI(); closeModals(); } }
+
+
+function tabSrv(t) { document.getElementById('srv-c').style.display=t==='c'?'block':'none'; document.getElementById('srv-j').style.display=t==='j'?'block':'none'; }
+function openModal(id) { document.getElementById(id).style.display='flex'; }
+function closeModals() { document.querySelectorAll('.modal').forEach(m=>m.style.display='none'); }
+
+
+loadDB();
+</script>
+</body>
+</html>
